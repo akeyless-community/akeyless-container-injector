@@ -74,6 +74,7 @@ func runRestartCommand(cmdline string) error {
 	}
 	// #nosec G204 — operator-provided sidecar restart hook.
 	cmd := exec.CommandContext(ctx, parts[0], parts[1:]...)
+	cmd.Env = sanitizedChildEnv(os.Environ(), nil) // same credential stripping as run-mode children
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	return cmd.Run()
