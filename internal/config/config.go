@@ -116,6 +116,11 @@ func (s *Spec) validate() error {
 	if s.Refresh.OnChange == "" {
 		s.Refresh.OnChange = inferOnChange(s.Secrets)
 	}
+	if iv, err := time.ParseDuration(strings.TrimSpace(s.Refresh.Interval)); err != nil {
+		return fmt.Errorf("refresh.interval %q: %w", s.Refresh.Interval, err)
+	} else if iv <= 0 {
+		return fmt.Errorf("refresh.interval must be greater than zero, got %q", s.Refresh.Interval)
+	}
 	if s.Refresh.OnChange != OnChangeRestart && s.Refresh.OnChange != OnChangeFile {
 		return fmt.Errorf("refresh.on_change must be %q or %q", OnChangeRestart, OnChangeFile)
 	}
