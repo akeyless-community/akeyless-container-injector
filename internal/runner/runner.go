@@ -69,6 +69,7 @@ func Run(ctx context.Context, specPath string, command []string) error {
 		return err
 	}
 
+	hideProcessCredentials()
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 
@@ -150,6 +151,7 @@ func Watch(ctx context.Context, specPath, restartCmd string) error {
 		return err
 	}
 	fps := res.Fingerprints
+	hideProcessCredentials()
 
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
