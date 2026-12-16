@@ -2,9 +2,12 @@ package inject
 
 import (
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 
 	"github.com/akeyless-community/akeyless-container-injector/internal/akeyless"
 	"github.com/akeyless-community/akeyless-container-injector/internal/config"
@@ -66,16 +69,53 @@ func SetProcessEnv(env map[string]string) {
 	}
 }
 
-func writeSecretFile(path, value string) error {
+// writeSecretFile writes value atomically with mode 0600. The temporary file is created
+// with O_EXCL under a random name, so another user who can write to secret_dir cannot
+// pre-create it (or plant a symlink) to receive the secret; it is removed on any failure.
+func writeSecretFile(path, value string) (err error) {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(value), 0o600); err != nil {
+	warnIfShared(dir)
+	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	defer func() {
+		if err != nil {
+			_ = os.Remove(tmp)
+		}
+	}()
+	if err = f.Chmod(0o600); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if _, err = f.WriteString(value); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err = f.Close(); err != nil {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+var warnedDirs sync.Map
+
+// warnIfShared logs once per directory when secret_dir is writable by group or others.
+func warnIfShared(dir string) {
+	if runtime.GOOS == "windows" {
+		return
+	}
+	fi, err := os.Stat(dir)
+	if err != nil || fi.Mode().Perm()&0o022 == 0 {
+		return
+	}
+	if _, done := warnedDirs.LoadOrStore(dir, true); !done {
+		log.Printf("warning: secret_dir %s is writable by other users (mode %o); use a private directory", dir, fi.Mode().Perm())
+	}
 }
 
 func normalizePath(p string) string {
