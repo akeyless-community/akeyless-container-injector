@@ -23,9 +23,7 @@ func Apply(spec config.Spec, materials map[string]akeyless.Material) (Result, er
 		Env:          make(map[string]string),
 		Fingerprints: make(map[string]string),
 	}
-	if err := os.MkdirAll(spec.SecretDir, 0o700); err != nil {
-		return Result{}, err
-	}
+	// secret_dir is created lazily by writeSecretFile, so env-only specs never need it.
 	for _, target := range spec.Secrets {
 		path := normalizePath(target.Path)
 		mat, ok := materials[path]
