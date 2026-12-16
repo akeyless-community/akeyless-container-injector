@@ -26,7 +26,7 @@ curl -sSL https://raw.githubusercontent.com/akeyless-community/akeyless-containe
 Example pinning a version without `sudo`:
 
 ```bash
-AKEYLESS_INJECT_VERSION=v0.1.0 INSTALL_DIR="$HOME/.local/bin" \
+AKEYLESS_INJECT_VERSION=v0.2.0 INSTALL_DIR="$HOME/.local/bin" \
   sh -c "$(curl -sSL https://raw.githubusercontent.com/akeyless-community/akeyless-container-injector/main/scripts/install.sh)"
 ```
 

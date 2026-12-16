@@ -1,8 +1,10 @@
-# Akeyless Container Injector
+# Akeyless Container Injector (`akeyless-inject`)
 
-Inject secrets from [Akeyless](https://www.akeyless.io/) into **Docker** and **Podman** containers at runtime — similar to the [Kubernetes Secrets Injector](https://docs.akeyless.io/docs/akeyless-kubernetes-secrets-injector), without a mutating webhook.
+Inject secrets from [Akeyless](https://www.akeyless.io/) into processes, **Docker**, and **Podman** containers at runtime — without `.env` files on disk. Works for local development (for example `npm run build`), CI jobs, and containers, similar to the [Kubernetes Secrets Injector](https://docs.akeyless.io/docs/akeyless-kubernetes-secrets-injector) but without a mutating webhook.
 
-Your application stays **Akeyless-unaware**: declare paths in a YAML spec; the agent fetches values and exposes them as files and/or environment variables.
+Your application stays **Akeyless-unaware**: declare paths in a YAML spec; `akeyless-inject` fetches values and exposes them as environment variables and/or files.
+
+> **Installing:** Prebuilt binaries, the one-line installer, the npm package, and the Docker image are documented in [INSTALL.md](./INSTALL.md). Most users do not need to clone or build this repository.
 
 ## Features
 
@@ -12,15 +14,30 @@ Your application stays **Akeyless-unaware**: declare paths in a YAML spec; the a
 | Dynamic secrets | Yes (`timeout`, `args`) |
 | Rotated secrets | Yes (`host` or `AKEYLESS_ROTATED_SECRET_HOST`) |
 | Certificates | Yes (cert + key PEM files) |
+| Auth: Akeyless CLI profile (`--profile`) | Yes (reuses SSO / OIDC / SAML / API-key profiles from the `akeyless` CLI) |
 | Auth: API key | Yes |
 | Auth: Universal Identity | Yes (token file or env) |
 | Auth: AWS / Azure / GCP | Yes |
+| Auto-detect `./inject.yaml` | Yes |
+| Child process env sanitization | Yes (injector auth variables are removed before the command starts) |
 | Refresh + file update | Yes (`on_change: file`) |
 | Refresh + process restart | Yes (`on_change: restart`) |
 
 ## Quick start
 
-### 1. Build
+### 1. Install
+
+Install a prebuilt release (no Go toolchain needed). See [INSTALL.md](./INSTALL.md) for all options:
+
+```bash
+curl -sSL https://raw.githubusercontent.com/akeyless-community/akeyless-container-injector/main/scripts/install.sh | sh
+# or
+npm install --save-dev @akeyless-community/akeyless-inject
+# or
+docker pull ghcr.io/akeyless-community/akeyless-container-injector:latest
+```
+
+To build from source instead:
 
 ```bash
 git clone https://github.com/akeyless-community/akeyless-container-injector.git
@@ -44,7 +61,18 @@ secrets:
     file: db-password
 ```
 
-### 3. Set credentials (never commit these)
+### 3. Authenticate (never commit credentials)
+
+**Option A — Akeyless CLI profile (recommended for developer machines):**
+
+```bash
+akeyless-inject run --profile default -- npm run build
+# or: export AKEYLESS_PROFILE=default
+```
+
+This runs `akeyless auth --profile <name> --json` under the hood, so developers reuse their existing `akeyless` CLI login (SSO / OIDC / SAML / API key) without static keys in environment variables. The `akeyless` CLI must be installed and on `PATH`.
+
+**Option B — API key (CI, containers, VMs):**
 
 ```bash
 export AKEYLESS_ACCESS_ID="your-access-id"
@@ -71,14 +99,24 @@ akeyless-inject init --spec inject.yaml
 akeyless-inject run --spec inject.yaml -- ./your-app
 ```
 
+**Local process (no container), using the CLI profile and an auto-detected `./inject.yaml`:**
+
+```bash
+akeyless-inject run --profile default -- npm run build
+```
+
+When `--spec` is omitted, `akeyless-inject` uses `AKEYLESS_INJECT_SPEC` if set, otherwise `./inject.yaml` in the current directory.
+
 ## Commands
 
 | Command | Purpose |
 |---------|---------|
-| `akeyless-inject init --spec FILE` | Fetch secrets once; write files + set env in current process |
-| `akeyless-inject run --spec FILE -- CMD` | Inject, run `CMD`, poll for changes, restart on change |
-| `akeyless-inject watch --spec FILE` | Poll and update files (`on_change: file`) |
-| `akeyless-inject watch --spec FILE --restart-cmd "..."` | Poll and run a shell command to restart a sibling container |
+| `akeyless-inject init [--spec FILE] [--profile NAME]` | Fetch secrets once; write files + set env in current process |
+| `akeyless-inject run [--spec FILE] [--profile NAME] -- CMD` | Inject, run `CMD` with secrets in its environment, poll for changes, restart on change |
+| `akeyless-inject watch [--spec FILE] [--profile NAME]` | Poll and update files (`on_change: file`) |
+| `akeyless-inject watch [--spec FILE] --restart-cmd "..."` | Poll and run a shell command to restart a sibling container |
+
+Injector auth variables (`AKEYLESS_ACCESS_KEY`, `AKEYLESS_TOKEN`, `AKEYLESS_UID_TOKEN`, `AKEYLESS_UID_TOKEN_FILE`) are removed from the child process environment in `run` mode.
 
 ## Inject spec reference
 
@@ -150,6 +188,7 @@ secrets:
 
 | Method | Environment |
 |--------|-------------|
+| CLI profile | `AKEYLESS_PROFILE` or `--profile NAME` (uses `akeyless auth --profile`) |
 | API key (default) | `AKEYLESS_ACCESS_ID`, `AKEYLESS_ACCESS_KEY` |
 | Universal Identity | `AKEYLESS_ACCESS_TYPE=universal_identity`, `AKEYLESS_UID_TOKEN_FILE` or `AKEYLESS_UID_TOKEN` |
 | Pre-authenticated | `AKEYLESS_TOKEN` |
