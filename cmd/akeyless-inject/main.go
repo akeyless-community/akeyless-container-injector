@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -38,6 +39,10 @@ func main() {
 			fatal(err)
 		}
 		if err := runner.Run(ctx, spec, cmd); err != nil {
+			var ee *runner.ExitError
+			if errors.As(err, &ee) {
+				os.Exit(ee.Code)
+			}
 			fatal(err)
 		}
 	case "watch":
