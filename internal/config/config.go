@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -148,6 +149,26 @@ func (s *Spec) validate() error {
 			base := strings.TrimPrefix(normalizePath(sec.Path), "/")
 			base = strings.ReplaceAll(base, "/", "_")
 			s.Secrets[i].File = base
+		}
+	}
+	return s.checkFileCollisions()
+}
+
+// checkFileCollisions rejects specs where two targets write the same file under secret_dir;
+// the later write would silently replace the earlier secret (e.g. two certificates that both
+// default to tls.crt / tls.key).
+func (s *Spec) checkFileCollisions() error {
+	seen := make(map[string]int)
+	for i, sec := range s.Secrets {
+		for _, f := range []string{sec.File, sec.KeyFile} {
+			if f == "" {
+				continue
+			}
+			name := filepath.Base(f)
+			if j, dup := seen[name]; dup && j != i {
+				return fmt.Errorf("secrets[%d] and secrets[%d] both write %q under secret_dir; set distinct file/key_file names", j, i, name)
+			}
+			seen[name] = i
 		}
 	}
 	return nil
