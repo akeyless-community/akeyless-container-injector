@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -80,10 +81,8 @@ func Run(ctx context.Context, specPath string, command []string) error {
 		if err != nil {
 			return err
 		}
-		inject.SetProcessEnv(res.Env)
-
 		cmd := execCommand(command)
-		cmd.Env = os.Environ()
+		cmd.Env = sanitizedChildEnv(os.Environ(), res.Env)
 		if err := cmd.Start(); err != nil {
 			return fmt.Errorf("start command: %w", err)
 		}
@@ -267,4 +266,34 @@ func diffFingerprints(prev map[string]string, next map[string]akeyless.Material)
 		}
 	}
 	return changed
+}
+
+var sensitiveAuthEnvKeys = map[string]struct{}{
+	config.EnvAccessKey:    {},
+	config.EnvToken:        {},
+	config.EnvUIDToken:     {},
+	config.EnvUIDTokenFile: {},
+}
+
+// sanitizedChildEnv strips Akeyless injector auth credentials from the inherited
+// environment and overlays the injected secrets for the child process.
+func sanitizedChildEnv(base []string, injected map[string]string) []string {
+	out := make([]string, 0, len(base)+len(injected))
+	for _, entry := range base {
+		k, _, ok := strings.Cut(entry, "=")
+		if !ok {
+			continue
+		}
+		if _, explicit := injected[k]; explicit {
+			continue
+		}
+		if _, sensitive := sensitiveAuthEnvKeys[k]; sensitive {
+			continue
+		}
+		out = append(out, entry)
+	}
+	for k, v := range injected {
+		out = append(out, k+"="+v)
+	}
+	return out
 }

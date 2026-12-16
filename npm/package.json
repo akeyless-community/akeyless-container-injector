@@ -1,0 +1,25 @@
+{
+  "name": "@akeyless-community/akeyless-inject",
+  "version": "0.1.0",
+  "description": "Inject Akeyless secrets into process environments at runtime without .env files",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/akeyless-community/akeyless-container-injector.git",
+    "directory": "npm"
+  },
+  "bin": {
+    "akeyless-inject": "./bin/akeyless-inject.js"
+  },
+  "files": [
+    "bin/",
+    "install.js",
+    "README.md"
+  ],
+  "scripts": {
+    "postinstall": "node ./install.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

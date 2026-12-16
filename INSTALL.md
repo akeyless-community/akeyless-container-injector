@@ -30,6 +30,25 @@ AKEYLESS_INJECT_VERSION=v0.1.0 INSTALL_DIR="$HOME/.local/bin" \
   sh -c "$(curl -sSL https://raw.githubusercontent.com/akeyless-community/akeyless-container-injector/main/scripts/install.sh)"
 ```
 
+### npm / npx (JavaScript & TypeScript Projects)
+
+Install as a devDependency or invoke directly with `npx`:
+
+```bash
+npm install --save-dev @akeyless-community/akeyless-inject
+```
+
+Then wire it into `package.json`:
+
+```json
+{
+  "scripts": {
+    "build": "akeyless-inject run --profile default -- next build",
+    "dev": "akeyless-inject run --profile default -- next dev"
+  }
+}
+```
+
 ### Windows & Manual Downloads
 
 Download the prebuilt archive (`zip` for Windows, `tar.gz` for macOS/Linux) and `checksums.txt` directly from the [GitHub Releases](https://github.com/akeyless-community/akeyless-container-injector/releases) page, verify the SHA-256 checksum, and place `akeyless-inject` on your `PATH`.
@@ -64,7 +83,17 @@ secrets:
 
 ### Step 2: Configure Akeyless Authentication
 
-Export your authentication settings (or use Universal Identity / Cloud IAM):
+**Option A — Akeyless CLI profile (recommended for local development):**
+
+Reuse any existing `akeyless` CLI profile (SSO / OIDC / SAML / API key) without storing static credentials in environment variables:
+
+```bash
+akeyless-inject run --profile default -- npm run build
+# Or set once in your shell:
+export AKEYLESS_PROFILE="default"
+```
+
+**Option B — Environment variables (CI/CD, Docker, VMs):**
 
 ```bash
 export AKEYLESS_ACCESS_ID="your-access-id"
@@ -74,17 +103,17 @@ export AKEYLESS_GATEWAY_URL="https://api.akeyless.io"
 
 ### Step 3: Run Your App or Build Without a `.env` File
 
-Wrap any command with `akeyless-inject run`:
+`akeyless-inject` automatically detects `./inject.yaml` in the current directory (or pass `--spec path/to/spec.yaml`):
 
 ```bash
 # Run a build (bundlers read process.env before checking for .env)
-akeyless-inject run --spec inject.yaml -- npm run build
+akeyless-inject run --profile default -- npm run build
 
 # Run a local dev server
-akeyless-inject run --spec inject.yaml -- npm run dev
+akeyless-inject run --profile default -- npm run dev
 ```
 
-Secrets are injected into the child process's memory for the duration of the command and are never written to disk unless a `file:` target is explicitly configured in `inject.yaml`.
+Secrets are injected into the child process's memory for the duration of the command, injector auth variables (`AKEYLESS_ACCESS_KEY`, `AKEYLESS_TOKEN`, `AKEYLESS_UID_TOKEN`) are stripped from the child environment, and nothing is written to disk unless a `file:` target is explicitly configured in `inject.yaml`.
 
 ---
 

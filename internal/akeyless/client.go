@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 
 	cloudid "github.com/akeylesslabs/akeyless-go-cloud-id"
@@ -41,6 +42,14 @@ func NewClient(auth config.Auth) (*Client, error) {
 func (c *Client) Authenticate(ctx context.Context) error {
 	if c.auth.Token != "" {
 		c.token = c.auth.Token
+		return nil
+	}
+	if c.auth.Profile != "" {
+		tok, err := authenticateWithProfile(ctx, c.auth.Profile)
+		if err != nil {
+			return err
+		}
+		c.token = tok
 		return nil
 	}
 	body := akeyless.NewAuth()
@@ -92,6 +101,24 @@ func (c *Client) Authenticate(ctx context.Context) error {
 	}
 	c.token = out.GetToken()
 	return nil
+}
+
+func authenticateWithProfile(ctx context.Context, profile string) (string, error) {
+	cmd := exec.CommandContext(ctx, "akeyless", "auth", "--profile", profile, "--json")
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("akeyless CLI auth for profile %q failed: %w", profile, err)
+	}
+	var parsed struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(out, &parsed); err != nil {
+		return "", fmt.Errorf("parse akeyless CLI auth output for profile %q: %w", profile, err)
+	}
+	if strings.TrimSpace(parsed.Token) == "" {
+		return "", fmt.Errorf("akeyless CLI auth for profile %q returned empty token", profile)
+	}
+	return parsed.Token, nil
 }
 
 func (c *Client) Fetch(ctx context.Context, target config.SecretTarget) (Material, error) {

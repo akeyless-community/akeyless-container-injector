@@ -16,6 +16,9 @@ func main() {
 		os.Exit(2)
 	}
 	ctx := context.Background()
+	if profile := flagValue(os.Args, "--profile"); profile != "" {
+		_ = os.Setenv(config.EnvProfile, profile)
+	}
 	switch os.Args[1] {
 	case "init":
 		spec, err := config.SpecPath(flagValue(os.Args, "--spec"))
@@ -81,17 +84,18 @@ func fatal(err error) {
 
 func usage() {
 	fmt.Fprintln(os.Stderr, strings.TrimSpace(`
-akeyless-inject — inject Akeyless secrets into Docker/Podman containers
+akeyless-inject — inject Akeyless secrets into processes and containers
 
-  akeyless-inject init  --spec inject.yaml
-  akeyless-inject run   --spec inject.yaml -- <command> [args...]
-  akeyless-inject watch --spec inject.yaml [--restart-cmd "docker restart myapp"]
+  akeyless-inject init  [--spec inject.yaml] [--profile default]
+  akeyless-inject run   [--spec inject.yaml] [--profile default] -- <command> [args...]
+  akeyless-inject watch [--spec inject.yaml] [--profile default] [--restart-cmd "docker restart myapp"]
 
 Environment:
+  AKEYLESS_PROFILE (authenticate using an Akeyless CLI profile, e.g. default)
   AKEYLESS_ACCESS_ID, AKEYLESS_ACCESS_KEY, AKEYLESS_GATEWAY_URL
   AKEYLESS_ACCESS_TYPE=universal_identity with AKEYLESS_UID_TOKEN or AKEYLESS_UID_TOKEN_FILE
   (default file: ~/.akeyless/uid_rotator/uid-token on Linux/macOS)
-  AKEYLESS_INJECT_SPEC (alternative to --spec)
+  AKEYLESS_INJECT_SPEC (alternative to --spec; defaults to ./inject.yaml if present)
 
 Refresh behavior is configured in the spec file (refresh.interval, refresh.on_change).
 `))

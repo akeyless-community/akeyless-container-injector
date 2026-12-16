@@ -27,3 +27,6 @@ vault_token
 # Go
 coverage.out
 *.test
+
+# npm wrapper downloaded binary
+npm/vendor/

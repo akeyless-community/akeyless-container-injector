@@ -16,6 +16,7 @@ const (
 	EnvAccessKey     = "AKEYLESS_ACCESS_KEY"
 	EnvAccessType    = "AKEYLESS_ACCESS_TYPE"
 	EnvToken         = "AKEYLESS_TOKEN"
+	EnvProfile       = "AKEYLESS_PROFILE"
 	EnvSpecFile      = "AKEYLESS_INJECT_SPEC"
 	EnvSecretDir     = "AKEYLESS_SECRET_DIR"
 	EnvRefresh       = "AKEYLESS_INJECT_REFRESH_INTERVAL"
@@ -86,6 +87,7 @@ type Auth struct {
 	AccessKey  string
 	AccessType string
 	Token      string
+	Profile    string
 	UIDToken   string // inline UID token (optional; file/env resolved in client per auth)
 }
 
@@ -182,12 +184,13 @@ func LoadAuth() Auth {
 		AccessKey:  os.Getenv(EnvAccessKey),
 		AccessType: at,
 		Token:      strings.TrimSpace(os.Getenv(EnvToken)),
+		Profile:    strings.TrimSpace(os.Getenv(EnvProfile)),
 		UIDToken:   strings.TrimSpace(os.Getenv(EnvUIDToken)),
 	}
 }
 
 func (a Auth) Validate() error {
-	if a.Token != "" {
+	if a.Token != "" || a.Profile != "" {
 		return nil
 	}
 	switch a.AccessType {
@@ -220,7 +223,10 @@ func SpecPath(flag string) (string, error) {
 		p = strings.TrimSpace(os.Getenv(EnvSpecFile))
 	}
 	if p == "" {
-		return "", fmt.Errorf("spec file required (--spec or %s)", EnvSpecFile)
+		if info, err := os.Stat("inject.yaml"); err == nil && !info.IsDir() {
+			return "inject.yaml", nil
+		}
+		return "", fmt.Errorf("spec file required (--spec, %s, or ./inject.yaml)", EnvSpecFile)
 	}
 	return p, nil
 }
