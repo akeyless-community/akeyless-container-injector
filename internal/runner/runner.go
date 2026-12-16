@@ -2,9 +2,11 @@ package runner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
+	"os/exec"
 	"os/signal"
 	"strings"
 	"syscall"
@@ -73,11 +75,11 @@ func Run(ctx context.Context, specPath string, command []string) error {
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 
+	materials, err := fetchAll(ctx, client, spec)
+	if err != nil {
+		return err
+	}
 	for {
-		materials, err := fetchAll(ctx, client, spec)
-		if err != nil {
-			return err
-		}
 		res, err := inject.Apply(spec, materials)
 		if err != nil {
 			return err
@@ -89,35 +91,53 @@ func Run(ctx context.Context, specPath string, command []string) error {
 		}
 		log.Printf("started %q pid=%d", command[0], cmd.Process.Pid)
 
-		restart := make(chan struct{}, 1)
+		restart := make(chan map[string]akeyless.Material, 1)
 		watchCtx, cancelWatch := context.WithCancel(ctx)
 		go pollChanges(watchCtx, client, spec, res.Fingerprints, interval, spec.Refresh.OnChange, restart, cancelWatch)
+		done := waitProcess(cmd)
 
 		select {
-		case <-sigCh:
+		case sig := <-sigCh:
 			cancelWatch()
-			_ = terminate(cmd.Process)
-			return nil
-		case err := <-waitProcess(cmd):
+			s, _ := sig.(syscall.Signal)
+			_ = terminate(cmd.Process, s)
+			return exitStatus(<-done)
+		case err := <-done:
 			cancelWatch()
-			if err != nil {
-				return fmt.Errorf("command exited: %w", err)
-			}
-			return nil
-		case <-restart:
+			return exitStatus(err)
+		case next := <-restart:
 			cancelWatch()
 			log.Printf("secret change detected; restarting %q", command[0])
-			if err := terminate(cmd.Process); err != nil {
+			if err := terminate(cmd.Process, restartSignal()); err != nil {
 				return fmt.Errorf("terminate on secret change: %w", err)
 			}
-			if _, err := cmd.Process.Wait(); err != nil {
-				log.Printf("wait after terminate: %v", err)
-			}
-			if err := client.Authenticate(ctx); err != nil {
-				return fmt.Errorf("re-auth after secret change: %w", err)
-			}
+			<-done
+			// Restart with the values the poller already fetched (and authenticated for), so a
+			// gateway error at this moment cannot leave the application stopped.
+			materials = next
 		}
 	}
+}
+
+// ExitError carries the child's exit code so the injector can exit with it.
+type ExitError struct{ Code int }
+
+func (e *ExitError) Error() string { return fmt.Sprintf("command exited with status %d", e.Code) }
+
+func exitStatus(err error) error {
+	if err == nil {
+		return nil
+	}
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		if code := ee.ExitCode(); code > 0 {
+			return &ExitError{Code: code}
+		}
+		if ws, ok := ee.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+			return &ExitError{Code: 128 + int(ws.Signal())}
+		}
+	}
+	return fmt.Errorf("command exited: %w", err)
 }
 
 // Watch polls secrets and either updates files or runs an external restart command (sidecar mode).
@@ -217,7 +237,7 @@ func pollChanges(
 	fps map[string]string,
 	interval time.Duration,
 	onChange config.OnChangeAction,
-	restart chan<- struct{},
+	restart chan<- map[string]akeyless.Material,
 	cancel context.CancelFunc,
 ) {
 	defer cancel()
@@ -251,7 +271,7 @@ func pollChanges(
 				}
 			case config.OnChangeRestart:
 				select {
-				case restart <- struct{}{}:
+				case restart <- next:
 				default:
 				}
 				return

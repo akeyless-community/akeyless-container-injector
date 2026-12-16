@@ -27,15 +27,24 @@ func waitProcess(cmd *exec.Cmd) <-chan error {
 	return ch
 }
 
-func terminate(proc *os.Process) error {
+// restartSignal is the signal sent to the child on a secret-change restart.
+func restartSignal() syscall.Signal {
+	if raw := strings.TrimSpace(os.Getenv("AKEYLESS_INJECT_RESTART_SIGNAL")); raw != "" {
+		if s, ok := parseSignal(raw); ok {
+			return s
+		}
+	}
+	return syscall.SIGTERM
+}
+
+// terminate sends sig (SIGTERM when zero) and kills the process if it is still alive after 15s.
+// Shutdown forwards the signal the injector received; only restarts use AKEYLESS_INJECT_RESTART_SIGNAL.
+func terminate(proc *os.Process, sig syscall.Signal) error {
 	if proc == nil {
 		return nil
 	}
-	sig := syscall.SIGTERM
-	if raw := strings.TrimSpace(os.Getenv("AKEYLESS_INJECT_RESTART_SIGNAL")); raw != "" {
-		if s, ok := parseSignal(raw); ok {
-			sig = s
-		}
+	if sig == 0 {
+		sig = syscall.SIGTERM
 	}
 	if err := proc.Signal(sig); err != nil {
 		return proc.Kill()
